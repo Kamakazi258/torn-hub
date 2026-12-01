@@ -72,6 +72,11 @@
   .pill.w{color:var(--win);border-color:rgba(25,158,112,.5)} .pill.l{color:var(--loss);border-color:rgba(230,103,103,.5)}
   .pill.s{color:#7fb0ef;border-color:rgba(57,135,229,.5)} .pill.b{color:#ec8a5e;border-color:rgba(217,89,38,.5)}
   .empty{color:var(--muted);padding:20px;text-align:center}
+  .sumrow{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+  .sumrow .k{color:var(--muted);font:600 11px Inter,sans-serif;text-transform:uppercase;letter-spacing:.5px}
+  .sumrow .v{font:700 20px var(--display);font-variant-numeric:tabular-nums}
+  .sumrow .s{color:var(--muted);font-size:12px}
+  .sumrow .big .v{font-size:26px}
   .warnline{color:var(--muted);font-size:12px;margin-top:6px}
   @media(max-width:760px){
     .grid2{grid-template-columns:1fr}
@@ -95,7 +100,7 @@
 
   <div class="card">
     <h2>Paste your log</h2>
-    <div class="cap">Russian Roulette results and share sales and purchases, as many lines as you like, mixed together. Newest first or oldest first both work. Nothing is saved; Clear wipes it.</div>
+    <div class="cap">Russian Roulette, blackjack, and share sales and purchases, as many lines as you like, mixed together. Newest first or oldest first both work. Nothing is saved; Clear wipes it.</div>
     <textarea id="paste" placeholder="You won the game of Russian Roulette against ... winning the pot of $...&#10;14:38:19 - 11/11/26&#10;You sold 31,000x Grain shares at $330.27 each for a total of $10,228,131 after $10,239 in fees&#10;14:33:06 - 11/11/26"></textarea>
     <div class="row">
       <button class="btn primary" id="calcBtn">Calculate</button>
@@ -105,11 +110,14 @@
   </div>
 
   <div id="results" class="hidden">
+    <div class="card" id="summary"></div>
     <div class="tabs" id="tabs">
       <button class="tab on" data-t="rr">Russian Roulette<span class="n" id="nRR"></span></button>
+      <button class="tab" data-t="bj">Blackjack<span class="n" id="nBJ"></span></button>
       <button class="tab" data-t="st">Stock moves<span class="n" id="nST"></span></button>
     </div>
     <div id="tabRR"></div>
+    <div id="tabBJ" class="hidden"></div>
     <div id="tabST" class="hidden"></div>
   </div>
 </div>
@@ -133,15 +141,22 @@
     lost: /You lost the game of Russian Roulette against (.+?) losing the pot of \$([\d,]+)(?: and going to the hospital for (\d+)h (\d+)m)?/i,
     sold: /You sold ([\d,]+)x (.+?) shares at \$([\d,.]+) each for a total of \$([\d,]+)(?: after \$([\d,]+) in fees)?/i,
     bought: /You bought ([\d,]+)x (.+?) shares at \$([\d,.]+) each for a total of \$([\d,]+)/i,
+    bjWon: /You beat the dealer on blackjack and won \$([\d,]+)(?:\s*\(([^)]*)\))?/i,
+    bjLost: /You lost to the dealer on blackjack losing your \$([\d,]+) bet(?:\s*\(([^)]*)\))?/i,
+    bjBust: /You went bust on blackjack losing your \$([\d,]+) bet(?:\s*\(([^)]*)\))?/i,
     time: /(\d{1,2}):(\d{2}):(\d{2})\s*-\s*(\d{1,2})\/(\d{1,2})\/(\d{2,4})/
   };
   function parse(text) {
     var ev = [], last = null, skipped = 0;
     text.split(/\r?\n/).forEach(function (line) {
-      line = line.trim(); if (!line) return;
+      line = line.replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").trim(); if (!line) return;   // names copied as [Name](profile link) become just Name
+      if (/^(\d+\s+)?(SECONDS?|MINUTES?|HOURS?|DAYS?|WEEKS?|MONTHS?)\s+AGO$|^(TODAY|YESTERDAY|JUST NOW)$/i.test(line)) return;
       var m, e = null;
       if ((m = line.match(RE.won))) e = { k: "rr", win: true, opp: m[1].trim(), pot: num(m[2]) };
       else if ((m = line.match(RE.lost))) e = { k: "rr", win: false, opp: m[1].trim(), pot: num(m[2]), hosp: m[3] != null ? (+m[3]) * 60 + (+m[4]) : 0 };
+      else if ((m = line.match(RE.bjWon))) e = { k: "bj", win: true, amt: num(m[1]), hands: m[2] || "" };
+      else if ((m = line.match(RE.bjLost))) e = { k: "bj", win: false, bust: false, amt: num(m[1]), hands: m[2] || "" };
+      else if ((m = line.match(RE.bjBust))) e = { k: "bj", win: false, bust: true, amt: num(m[1]), hands: m[2] || "" };
       else if ((m = line.match(RE.sold))) e = { k: "sold", qty: num(m[1]), stock: m[2].trim(), price: num(m[3]), net: num(m[4]), fees: m[5] ? num(m[5]) : 0 };
       else if ((m = line.match(RE.bought))) e = { k: "bought", qty: num(m[1]), stock: m[2].trim(), price: num(m[3]), cost: num(m[4]) };
       else if ((m = line.match(RE.time)) && last && !last.ts) {
@@ -180,6 +195,30 @@
       opp: Object.keys(opp).map(function (k) { return opp[k]; }).sort(function (a, b) { return b.net - a.net; })
     };
   }
+  // blackjack: the "won" amount is your bet back plus the same again, so the profit is half of it.
+  // A natural blackjack (an ace and a ten-card as your first two cards) pays 3 to 2, so its profit is 3/5 of the amount.
+  function blackjack(ev) {
+    var g = ev.filter(function (e) { return e.k === "bj"; }), run = 0;
+    g.forEach(function (e) {
+      var parts = e.hands.split(/\s+vs\s+/i), mine = (parts[0] || "").split(",").map(function (c) { return c.trim().toUpperCase(); }).filter(Boolean);
+      e.you = parts[0] || ""; e.dealer = parts[1] || "";
+      e.natural = mine.length === 2 && mine.indexOf("A") >= 0 && mine.some(function (c) { return /^(10|J|Q|K)$/.test(c); });
+      if (e.win) { e.bet = e.natural ? e.amt / 2.5 : e.amt / 2; e.result = e.amt - e.bet; }
+      else { e.bet = e.amt; e.result = -e.amt; }
+      e.opp = "the dealer"; e.pot = e.bet; e.potLabel = "Bet";
+      run += e.result; e.run = run;
+    });
+    var wins = g.filter(function (e) { return e.win; }), losses = g.filter(function (e) { return !e.win; });
+    function sum(a, f) { return a.reduce(function (s, e) { return s + f(e); }, 0); }
+    return {
+      games: g, wins: wins, losses: losses, busts: losses.filter(function (e) { return e.bust; }).length, net: run,
+      won: sum(wins, function (e) { return e.result; }), lost: sum(losses, function (e) { return -e.result; }),
+      bet: sum(g, function (e) { return e.bet; }),
+      bigWin: wins.reduce(function (m, e) { return !m || e.result > m.result ? e : m; }, null),
+      bigBet: g.reduce(function (m, e) { return !m || e.bet > m.bet ? e : m; }, null),
+      naturals: wins.filter(function (e) { return e.natural; }).length
+    };
+  }
   function stocks(ev, rrNet) {
     var s = ev.filter(function (e) { return e.k === "sold" || e.k === "bought"; }), by = {};
     s.forEach(function (e) {
@@ -187,7 +226,9 @@
       if (e.k === "sold") { o.sq += e.qty; o.fees += e.fees; o.net += e.net; o.gross += e.net + e.fees; }
       else { o.bq += e.qty; o.cost += e.cost; }
     });
-    var list = Object.keys(by).map(function (k) { return by[k]; });
+    var list = Object.keys(by).map(function (k) { var o = by[k];
+      if (o.sq && o.bq) { var mt = Math.min(o.sq, o.bq); o.matched = mt; o.backCost = o.cost / o.bq * mt - o.net / o.sq * mt; }   // what selling and buying back the same shares cost you (fees plus price change)
+      return o; });
     var sales = list.reduce(function (a, o) { return a + o.net; }, 0), spent = list.reduce(function (a, o) { return a + o.cost; }, 0);
     var fees = list.reduce(function (a, o) { return a + o.fees; }, 0), gross = list.reduce(function (a, o) { return a + o.gross; }, 0);
     var added = spent - sales;                                        // cash you had to put in on top of the sale money
@@ -212,7 +253,7 @@
     var pts = vals.map(function (v, i) { return x(i) + "," + y(v); }).join(" ");
     h += "<polyline points='" + pts + "' fill='none' stroke='#9fb6ee' stroke-width='2' stroke-linejoin='round'/>";
     games.forEach(function (g, i) {
-      var cx = x(i + 1), cy = y(g.run), tip = "<b>Game " + (i + 1) + ": " + (g.win ? "won" : "lost") + " vs " + esc(g.opp) + "</b><br>" + signed(g.result) + " this game<br>Running total " + signed(g.run) + (g.tt ? "<br>" + g.tt : "");
+      var cx = x(i + 1), cy = y(g.run), tip = "<b>Game " + (i + 1) + ": " + (g.win ? "won" : "lost") + " vs " + esc(g.opp) + "</b><br>" + (g.you ? esc(g.you) + " vs " + esc(g.dealer) + "<br>" : "") + signed(g.result) + " this game<br>Running total " + signed(g.run) + (g.tt ? "<br>" + g.tt : "");
       h += "<circle cx='" + cx + "' cy='" + cy + "' r='5' fill='" + (g.win ? "var(--win)" : "var(--loss)") + "' stroke='var(--surface)' stroke-width='2'/>" +
         "<rect class='hit' data-tip=\"" + tip.replace(/"/g, "&quot;") + "\" x='" + (cx - 14) + "' y='" + T + "' width='28' height='" + (H - T - B) + "' fill='transparent'/>";
     });
@@ -231,7 +272,7 @@
     ticks.forEach(function (t) { h += "<line x1='" + L + "' x2='" + (W - R) + "' y1='" + y(t) + "' y2='" + y(t) + "' stroke='" + (t === 0 ? "rgba(184,180,214,.35)" : "var(--grid)") + "'/><text x='" + (L - 8) + "' y='" + (y(t) + 4) + "' text-anchor='end'>" + short(t) + "</text>"; });
     games.forEach(function (g, i) {
       var cx = L + step * i + step / 2, y0 = y(0), y1 = y(g.result), top = Math.min(y0, y1), hh = Math.max(2, Math.abs(y1 - y0));
-      var tip = "<b>Game " + (i + 1) + ": " + (g.win ? "won" : "lost") + " vs " + esc(g.opp) + "</b><br>Pot " + money(g.pot) + "<br>Your " + (g.win ? "profit" : "loss") + " " + signed(g.result);
+      var tip = "<b>Game " + (i + 1) + ": " + (g.win ? "won" : "lost") + " vs " + esc(g.opp) + "</b><br>" + (g.potLabel || "Pot") + " " + money(g.pot) + (g.you ? "<br>" + esc(g.you) + " vs " + esc(g.dealer) : "") + "<br>Your " + (g.win ? "profit" : "loss") + " " + signed(g.result);
       h += "<rect x='" + (cx - bw / 2) + "' y='" + top + "' width='" + bw + "' height='" + hh + "' rx='3' fill='" + (g.win ? "var(--win)" : "var(--loss)") + "'/>" +
         "<rect class='hit' data-tip=\"" + tip.replace(/"/g, "&quot;") + "\" x='" + (L + step * i) + "' y='" + T + "' width='" + step + "' height='" + (H - T - B) + "' fill='transparent'/>";
     });
@@ -278,7 +319,7 @@
     return h + "</svg><div class='legend'><span><i style='background:var(--c1)'></i>Shares sold</span><span><i style='background:var(--c2)'></i>Shares bought</span></div>";
   }
   function fundBar(st, W) {   // where the buy-back money came from
-    var parts = [["Sale money", Math.min(st.sales, st.spent), "var(--c1)"], ["Roulette winnings", st.fromRR, "var(--c3)"], ["Other cash", st.other, "var(--c2)"]].filter(function (p) { return p[1] > 0; });
+    var parts = [["Sale money", Math.min(st.sales, st.spent), "var(--c1)"], ["Gambling winnings", st.fromRR, "var(--c3)"], ["Other cash", st.other, "var(--c2)"]].filter(function (p) { return p[1] > 0; });
     var tot = st.spent || 1, H = 46, x = 0, h = "<svg viewBox='0 0 " + W + " " + H + "' role='img' aria-label='Where the money for buying came from'>";
     parts.forEach(function (p, i) {
       var w = p[1] / tot * W - (i < parts.length - 1 ? 2 : 0);
@@ -320,6 +361,28 @@
       }).join("") + "</tbody></table></div></div>";
     $("#tabRR").innerHTML = h;
   }
+  function paintBJ(b) {
+    var wd = widths();
+    if (!b.games.length) { $("#tabBJ").innerHTML = "<div class='card empty'>No blackjack lines found in what you pasted.</div>"; return; }
+    var rate = Math.round(b.wins.length / b.games.length * 100);
+    var h = "<div class='tiles'>" +
+      tile("Net profit from blackjack", "<span class='" + (b.net >= 0 ? "up" : "down") + "'>" + signed(b.net) + "</span>", b.games.length + " hands, " + money(b.bet) + " bet in total", "hero") +
+      tile("Won", "<span class='up'>" + signed(b.won) + "</span>", b.wins.length + " wins, " + rate + "% win rate") +
+      tile("Lost", "<span class='down'>" + signed(-b.lost) + "</span>", b.losses.length + " losses, " + b.busts + " of them bust") +
+      tile("Biggest win", b.bigWin ? signed(b.bigWin.result) : "-", b.bigWin ? "on a " + money(b.bigWin.bet) + " bet" : "") +
+      tile("Biggest bet", b.bigBet ? money(b.bigBet.bet) : "-", b.bigBet ? (b.bigBet.win ? "won" : "lost") : "") +
+      tile("Return on bets", (b.bet ? (b.net / b.bet * 100).toFixed(1) : "0") + "%", "profit for every $100 bet") + "</div>";
+    h += "<div class='card charts'><h2>Running total</h2><div class='cap'>Your net after each hand. Green dots are wins, red dots are losses. Hover or tap a hand for the cards.</div>" + lineChart(b.games, wd.full) + "</div>";
+    h += "<div class='grid2 charts'><div class='card'><h2>Each hand</h2><div class='cap'>Profit or loss per hand, so you can see your bet sizes.</div>" + gameBars(b.games, wd.half) + "</div>" +
+      "<div class='card'><h2>Wins and losses</h2><div class='cap'>Number of hands, with the money won and lost.</div>" + donut(b.wins.length, b.losses.length, b.won, b.lost) + "</div></div>";
+    h += "<div class='card'><h2>Timeline</h2><div class='cap'>Oldest first. A win amount from Torn includes your bet back, so your profit is half of it" + (b.naturals ? " (a natural blackjack pays 3 to 2)" : "") + ".</div><div class='tw'><table class='mob'><thead><tr><th>#</th><th>Time</th><th>Result</th><th>Your cards</th><th>Dealer</th><th class='num'>Bet</th><th class='num'>Your result</th><th class='num'>Running total</th></tr></thead><tbody>" +
+      b.games.map(function (g, i) {
+        return "<tr><td data-l='Hand'>" + (i + 1) + "</td><td data-l='Time'>" + (g.tt || "-") + "</td><td data-l='Result'><span class='pill " + (g.win ? "w'>" + (g.natural ? "BLACKJACK" : "WON") : g.bust ? "l'>BUST" : "l'>LOST") + "</span></td>" +
+          "<td data-l='Your cards'>" + esc(g.you || "-") + "</td><td data-l='Dealer'>" + esc(g.dealer || "-") + "</td><td class='num' data-l='Bet'>" + money(g.bet) + "</td>" +
+          "<td class='num " + (g.win ? "up" : "down") + "' data-l='Your result'>" + signed(g.result) + "</td><td class='num' data-l='Running total'>" + signed(g.run) + "</td></tr>";
+      }).join("") + "</tbody></table></div></div>";
+    $("#tabBJ").innerHTML = h;
+  }
   function paintST(st, r) {
     var wd = widths();
     if (!st.lines.length) { $("#tabST").innerHTML = "<div class='card empty'>No share sales or purchases found in what you pasted.</div>"; return; }
@@ -328,16 +391,17 @@
       tile("Sale money (after fees)", money(st.sales), "gross " + money(st.gross)) +
       tile("Fees paid", money(st.fees), "on sales") +
       tile("Spent buying", money(st.spent), "") +
-      (st.added > 0 ? tile("From roulette winnings", "<span class='up'>" + money(st.fromRR) + "</span>", r.net > st.added ? "roulette covered all of it" : "of your roulette net " + signed(r.net)) +
+      (st.added > 0 ? tile("From gambling winnings", "<span class='up'>" + money(st.fromRR) + "</span>", (r.net > st.added ? "covered all of it" : "of your gambling net " + signed(r.net)) + (r.parts ? " (" + r.parts + ")" : "")) +
         tile("From other cash", money(st.other), st.other ? "money you already had" : "none needed") : "") + "</div>";
     h += "<div class='grid2 charts'><div class='card'><h2>Shares sold and bought</h2><div class='cap'>Per stock. Hover or tap for the net change.</div>" + stockBars(st.list, wd.half) + "</div>" +
       "<div class='card'><h2>Where the buying money came from</h2><div class='cap'>" + (st.spent ? "Total spent " + money(st.spent) + "." : "You did not buy any shares.") + "</div>" + (st.spent ? fundBar(st, wd.half) : "") + "</div></div>";
-    h += "<div class='card'><h2>Per stock</h2><div class='tw'><table class='mob'><thead><tr><th>Stock</th><th class='num'>Sold</th><th class='num'>Sale money</th><th class='num'>Fees</th><th class='num'>Bought</th><th class='num'>Cost</th><th class='num'>Net shares</th></tr></thead><tbody>" +
+    h += "<div class='card'><h2>Per stock</h2><div class='tw'><table class='mob'><thead><tr><th>Stock</th><th class='num'>Sold</th><th class='num'>Sale money</th><th class='num'>Fees</th><th class='num'>Bought</th><th class='num'>Cost</th><th class='num'>Net shares</th><th class='num'>Sell and buy back cost</th></tr></thead><tbody>" +
       st.list.map(function (o) {
         var d = o.bq - o.sq;
         return "<tr><td data-l='Stock'><b>" + esc(o.name) + "</b></td><td class='num' data-l='Sold'>" + (o.sq ? o.sq.toLocaleString() : "-") + "</td><td class='num' data-l='Sale money'>" + (o.sq ? money(o.net) + "<span class='s2'>gross " + money(o.gross) + "</span>" : "-") + "</td>" +
           "<td class='num' data-l='Fees'>" + (o.sq ? money(o.fees) : "-") + "</td><td class='num' data-l='Bought'>" + (o.bq ? o.bq.toLocaleString() : "-") + "</td><td class='num' data-l='Cost'>" + (o.bq ? money(o.cost) : "-") + "</td>" +
-          "<td class='num " + (d >= 0 ? "up" : "down") + "' data-l='Net shares'>" + (d >= 0 ? "+" : "") + d.toLocaleString() + "</td></tr>";
+          "<td class='num " + (d > 0 ? "up" : d < 0 ? "down" : "") + "' data-l='Net shares'>" + (d > 0 ? "+" : "") + d.toLocaleString() + "</td>" +
+          "<td class='num' data-l='Sell and buy back cost'>" + (o.matched ? "<span class='" + (o.backCost > 0 ? "down" : "up") + "'>" + signed(-o.backCost) + "</span><span class='s2'>on " + o.matched.toLocaleString() + " shares</span>" : "-") + "</td></tr>";
       }).join("") + "</tbody></table></div></div>";
     h += "<div class='card'><h2>Timeline</h2><div class='tw'><table class='mob'><thead><tr><th>Time</th><th>Action</th><th>Stock</th><th class='num'>Shares</th><th class='num'>Price</th><th class='num'>Total</th></tr></thead><tbody>" +
       st.lines.map(function (e) {
@@ -349,17 +413,27 @@
   }
   function calc() {
     var p = parse($("#paste").value);
-    if (!p.ev.length) { $("#results").classList.add("hidden"); $("#readNote").textContent = "No Russian Roulette or share lines found."; return; }
-    var r = roulette(p.ev), st = stocks(p.ev, r.net);
-    $("#nRR").textContent = r.games.length; $("#nST").textContent = st.lines.length;
-    $("#readNote").textContent = "Read " + r.games.length + " roulette games and " + st.lines.length + " share lines" + (p.skipped ? ", skipped " + p.skipped + " other lines" : "") + ".";
-    paintRR(r); paintST(st, r);
+    if (!p.ev.length) { $("#results").classList.add("hidden"); $("#readNote").textContent = "No Russian Roulette, blackjack or share lines found."; return; }
+    var r = roulette(p.ev), b = blackjack(p.ev);
+    var gam = { net: r.net + b.net, parts: (r.games.length && b.games.length) ? "roulette " + signed(r.net) + ", blackjack " + signed(b.net) : "" };
+    var st = stocks(p.ev, gam.net);
+    $("#nRR").textContent = r.games.length; $("#nBJ").textContent = b.games.length; $("#nST").textContent = st.lines.length;
+    $("#readNote").textContent = "Read " + r.games.length + " roulette games, " + b.games.length + " blackjack hands and " + st.lines.length + " share lines" + (p.skipped ? ", skipped " + p.skipped + " other lines" : "") + ".";
+    paintRR(r); paintBJ(b); paintST(st, gam);
+    var gained = st.list.filter(function (o) { return o.bq - o.sq !== 0; }).map(function (o) { var d = o.bq - o.sq; return (d > 0 ? "+" : "") + d.toLocaleString() + " " + esc(o.name); });
+    var cell = function (k, v, sub, cls) { return "<div class='" + (cls || "") + "'><div class='k'>" + k + "</div><div class='v'>" + v + "</div>" + (sub ? "<div class='s'>" + sub + "</div>" : "") + "</div>"; };
+    $("#summary").innerHTML = "<h2>The whole session</h2><div class='sumrow'>" +
+      cell("Gambling profit", "<span class='" + (gam.net >= 0 ? "up" : "down") + "'>" + signed(gam.net) + "</span>", (r.games.length ? "roulette " + signed(r.net) : "") + (r.games.length && b.games.length ? ", " : "") + (b.games.length ? "blackjack " + signed(b.net) : ""), "big") +
+      (st.lines.length ? cell(st.added > 0 ? "Cash added to buy shares" : "Sale money not spent", money(Math.abs(st.added)), st.added > 0 ? (st.fromRR >= st.added ? "all covered by gambling" : money(st.fromRR) + " from gambling, " + money(st.other) + " other cash") : "") +
+        cell("Shares gained or lost", gained.length ? gained.length + " stock" + (gained.length === 1 ? "" : "s") : "none", gained.join("<br>") || "you bought back what you sold") : "") +
+      "</div>";
     $("#results").classList.remove("hidden");
-    if (!r.games.length && st.lines.length) showTab("st");
+    var cur = document.querySelector(".tab.on").dataset.t, has = { rr: r.games.length, bj: b.games.length, st: st.lines.length };
+    if (!has[cur]) showTab(r.games.length ? "rr" : b.games.length ? "bj" : "st");
   }
   function showTab(t) {
     [].forEach.call(document.querySelectorAll(".tab"), function (b) { b.classList.toggle("on", b.dataset.t === t); });
-    $("#tabRR").classList.toggle("hidden", t !== "rr"); $("#tabST").classList.toggle("hidden", t !== "st");
+    $("#tabRR").classList.toggle("hidden", t !== "rr"); $("#tabBJ").classList.toggle("hidden", t !== "bj"); $("#tabST").classList.toggle("hidden", t !== "st");
   }
   $("#tabs").addEventListener("click", function (e) { var b = e.target.closest(".tab"); if (b) showTab(b.dataset.t); });
   $("#calcBtn").addEventListener("click", calc);
