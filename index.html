@@ -421,7 +421,7 @@ function drawAlerts(){
   $("#alerts").innerHTML=out.map(a=>'<span class="al '+a.cls+'"><span class="dot"></span>'+a.txt+'</span>').join("");
 }
 // ---- net worth over the last 30 days (Torn keeps one record a day; past days are saved in this browser so they load once)
-const NW={hist:{},busy:false};
+const NW={hist:{},busy:false,live:null};   // live = today's net worth from your Apps Script, the same figure Wealth Portfolio shows
 try{ NW.hist=JSON.parse(localStorage.getItem("nw_hist")||"{}")||{}; }catch(e){}
 function nwDay(i){ return Math.floor(Date.now()/86400000)*86400-i*86400; }
 async function nwLoad(){
@@ -450,7 +450,9 @@ function nwShort(v){ const a=Math.abs(v),s=v<0?"-$":"$"; return s+(a>=1e12?(a/1e
 function nwChange(a,b){ if(a==null||b==null) return '<span>-</span>'; const d=a-b, p=b?d/b*100:0; if(!d) return '<b>no change</b>';
   return '<b class="'+(d>=0?"up":"dn")+'">'+(d>=0?"+":"-")+nwShort(Math.abs(d)).replace("-","")+' ('+(d>=0?"+":"")+p.toFixed(1)+'%)</b>'; }
 function nwDraw(){
-  const pts=[]; for(let i=30;i>=0;i--){ const d=nwDay(i); if(NW.hist[d]!=null) pts.push([d,NW.hist[d]]); }
+  const pts=[]; for(let i=30;i>=0;i--){ const d=nwDay(i); if(NW.hist[d]!=null && !(NW.live!=null && d===nwDay(0))) pts.push([d,NW.hist[d]]); }
+  const lastRec=pts.length?pts[pts.length-1][0]:null;
+  if(NW.live!=null) pts.push([nwDay(0),NW.live,true]);   // today is always the live figure
   const box=$("#nwTrend");
   if(pts.length<2){ box.innerHTML='<div class="k">Net worth, last 30 days</div><div class="ch">Loading your daily net worth from Torn...</div>'; return; }
   const last=pts[pts.length-1], prev=pts[pts.length-2], first=pts[0];
@@ -467,12 +469,12 @@ function nwDraw(){
   s+='<text x="'+L+'" y="'+(H-4)+'">'+fmtD(first[0])+'</text><text x="'+(W-R)+'" y="'+(H-4)+'" text-anchor="end">'+fmtD(last[0])+'</text>';
   const step=(W-L-R)/(pts.length-1);
   pts.forEach((p,i)=>{ const pv=i?pts[i-1][1]:null;
-    const tip='<b>'+fmtD(p[0])+'</b><br>'+nwMoney(p[1])+(pv!=null?'<br>'+(p[1]-pv>=0?"+":"-")+nwMoney(Math.abs(p[1]-pv)).replace("-","")+' that day':'');
+    const tip='<b>'+fmtD(p[0])+(p[2]?' (live now)':'')+'</b><br>'+nwMoney(p[1])+(pv!=null?'<br>'+(p[1]-pv>=0?"+":"-")+nwMoney(Math.abs(p[1]-pv)).replace("-","")+' that day':'');
     s+='<rect data-nwtip="'+tip.replace(/"/g,"&quot;")+'" x="'+(x(i)-step/2)+'" y="'+T+'" width="'+step+'" height="'+(H-T-B)+'" fill="transparent"/>'; });
   s+='</svg>';
   box.innerHTML='<div class="top"><div><div class="k">Net worth</div><div class="v">'+nwMoney(last[1])+'</div></div>'+
-    '<div class="ch">Since yesterday<br>'+nwChange(last[1],prev[1])+'</div><div class="ch">Last 30 days<br>'+nwChange(last[1],first[1])+'</div></div>'+s+
-    '<div class="src">Torn records your net worth once a day; hover or tap the chart for each day. Live details are in Wealth Portfolio.</div>';
+    '<div class="ch">'+(last[0]-prev[0]>86400?'Since '+fmtD(prev[0]):'Since yesterday')+'<br>'+nwChange(last[1],prev[1])+'</div><div class="ch">Last 30 days<br>'+nwChange(last[1],first[1])+'</div></div>'+s+
+    '<div class="src">'+(NW.live!=null?'Today is your live net worth, the same as Wealth Portfolio. Earlier days are Torn daily records'+(lastRec?' (latest '+fmtD(lastRec)+')':'')+'.':'Torn records your net worth once a day.')+' Hover or tap the chart for each day.</div>';
 }
 (function(){ let tip=null;
   function show(e){ const t=e.target.closest&&e.target.closest("[data-nwtip]"); if(!t){ if(tip) tip.remove(), tip=null; return; }
@@ -493,6 +495,7 @@ TornHub.fetchView("profile").then(d=>{
   set("profile",[p.level!=null?"Level "+p.level:"",p.rank||""].filter(Boolean).join(" · "));
   const bs=d.battlestats||{}; set("stats",bs.total!=null?"Battle stats "+fmt(bs.total):"");
   const nw=d.networth||{}; set("wealth",nw.total!=null?"Net worth $"+fmt(nw.total):"");
+  if(nw.total!=null){ NW.live=nw.total; nwDraw(); }
 }).catch(()=>{});
 </script>
 </body>
