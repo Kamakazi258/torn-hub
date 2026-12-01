@@ -121,20 +121,21 @@
       else { localStorage.removeItem("torn_key"); localStorage.removeItem("kw_key"); }
     } catch (e) {}
   }
-  function askKey() {
-    var o = document.createElement("div"); o.className = "hubgate";
-    o.innerHTML = '<form><h2>Torn API key</h2><p>' + (getKey() ? "A key is saved in this browser. Enter a new one to replace it." :
-      "Enter your Torn API key. Every TornHub page uses it.") + ' It is saved only in this browser and sent only to Torn and FF Scouter.</p>' +
-      '<input type="text" id="hubKeyIn" autocomplete="off" spellcheck="false" placeholder="Torn API key" style="-webkit-text-security:disc">' +
-      '<button type="submit">Save key</button>' + (getKey() ? '<button type="button" id="hubKeyForget">Forget key</button>' : '') +
-      '<button type="button" id="hubKeyClose">Close</button></form>';
-    document.body.appendChild(o);
-    var inp = o.querySelector("#hubKeyIn"); inp.focus();
-    o.querySelector("form").addEventListener("submit", function (ev) { ev.preventDefault(); var v = inp.value.trim(); if (v) { setKey(v); location.reload(); } });
-    o.querySelector("#hubKeyClose").addEventListener("click", function () { o.remove(); });
-    var fg = o.querySelector("#hubKeyForget");
-    if (fg) fg.addEventListener("click", function () { setKey(""); location.reload(); });
+  /** Your Torn key comes from your Google (the Full Access key in your Apps Script), so you never paste one. */
+  function syncKey(force) {
+    if (!getCode() && !force) return Promise.resolve(getKey());
+    return fetchView("key").then(function (d) {
+      var k = d && d.key; if (!k) return getKey();
+      if (k !== getKey()) {
+        setKey(k);
+        var n = 0; try { n = +sessionStorage.getItem("hub_keysync") || 0; sessionStorage.setItem("hub_keysync", n + 1); } catch (e) {}
+        if (n < 2) location.reload();   // reload once so the page uses the right key
+      }
+      return k;
+    }).catch(function () { return getKey(); });
   }
+  /** Kept for pages that ask for a key: it now just fetches it from your Google (asks for the access code if needed). */
+  function askKey() { syncKey(true); }
   function askCode() {
     return new Promise(function (resolve) {
       var o = document.createElement("div"); o.className = "hubgate";
@@ -158,18 +159,20 @@
     var nav = document.createElement("nav"); nav.className = "hubnav";
     nav.innerHTML = '<div class="hn-in"><a class="hn-logo" href="index.html" aria-label="Home"><span class="hn-orb"></span>' +
       '<span class="hn-lt">Torn<b>Hub</b></span></a><div class="hn-links">' + items.map(link).join("") +
-      '</div><div class="hn-sp"></div><button class="hn-lock hn-key" type="button" title="Set or change your Torn API key">Key</button>' +
+      '</div><div class="hn-sp"></div>' +
       '<button class="hn-lock hn-out" type="button" title="Forget the access code on this browser">Lock</button>' +
       '<button class="hn-burger" type="button" aria-label="Open menu" aria-expanded="false">&#9776;</button></div>' +
       '<div class="hn-drawer">' + items.map(link).join("") + "</div>";
     document.body.insertBefore(nav, document.body.firstChild);
     nav.querySelector(".hn-out").addEventListener("click", forgetCode);
-    nav.querySelector(".hn-key").addEventListener("click", askKey);
     var dr = nav.querySelector(".hn-drawer"), bg = nav.querySelector(".hn-burger");
     bg.addEventListener("click", function () { var o = dr.classList.toggle("open"); bg.setAttribute("aria-expanded", o); });
   }
 
   window.TornHub = { SECTIONS: SECTIONS, fetchView: fetchView, postView: postView, getCode: getCode, setCode: setCode, forgetCode: forgetCode,
-                     getKey: getKey, setKey: setKey, askKey: askKey };
+                     getKey: getKey, setKey: setKey, askKey: askKey, syncKey: syncKey };
+  // key boxes and "Change key" buttons are not needed any more: the key always comes from your Google
+  try { var hk = document.createElement("style"); hk.textContent = "#changeKey,#keyCard,#saveKey{display:none!important}"; document.head.appendChild(hk); } catch (e) {}
+  syncKey();
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", build); else build();
 })();
