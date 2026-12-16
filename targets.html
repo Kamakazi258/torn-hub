@@ -165,18 +165,28 @@
     <div class="ctrl" id="ctrl">
       <span class="note" id="cycle"></span>
       <button class="btn" id="refreshBtn">Refresh now</button>
-      <button class="btn ghost" id="changeKey">Change key</button>
+      <button class="btn ghost" id="changeKey">Change keys</button>
     </div>
   </header>
 
   <div class="card hidden" id="keyCard">
-    <h2>Enter your Torn API key</h2>
-    <div class="note">Live status comes straight from Torn with this key. It is saved only in this browser, and sent only to Torn and to FF Scouter for the FF and estimated stats.</div>
-    <div class="row" style="margin:10px 0">
-      <input type="text" id="keyInput" name="torn-api-key" placeholder="Your Torn API key" autocomplete="off" autocapitalize="off" spellcheck="false" style="flex:1;min-width:200px;-webkit-text-security:disc">
-      <button class="btn primary" id="saveKey">Save key</button>
+    <h2>Targets API keys</h2>
+    <div class="note">This page uses its own keys so it does not share the rate limit with Stats, Wealth and other tools. Keys are saved only in this browser.</div>
+    <div style="margin:10px 0">
+      <div class="note" style="margin-bottom:4px"><b>Torn API key</b> (for live status, attacks and chain)</div>
+      <div class="row">
+        <input type="text" id="keyInput" name="torn-api-key" placeholder="Torn API key for Targets" autocomplete="off" autocapitalize="off" spellcheck="false" style="flex:1;min-width:200px;-webkit-text-security:disc">
+      </div>
     </div>
-    <div class="tip"><b>Want FF and Est. stats?</b> Your key must be registered with FF Scouter: go to <a href="https://ffscouter.com" target="_blank" rel="noopener">ffscouter.com</a> and submit your Torn API key there, then press Refresh now.</div>
+    <div style="margin:10px 0">
+      <div class="note" style="margin-bottom:4px"><b>FF Scouter key</b> (for FF and estimated stats; must be registered at <a href="https://ffscouter.com" target="_blank" rel="noopener" style="color:var(--accent)">ffscouter.com</a>)</div>
+      <div class="row">
+        <input type="text" id="ffKeyInput" name="ff-scouter-key" placeholder="Torn API key registered with FF Scouter" autocomplete="off" autocapitalize="off" spellcheck="false" style="flex:1;min-width:200px;-webkit-text-security:disc">
+      </div>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <button class="btn primary" id="saveKey">Save keys</button>
+    </div>
   </div>
 
   <div class="card" id="addCard">
@@ -237,7 +247,7 @@
   // ---------------------------------------------------------------- settings
   var API = 'https://api.torn.com/v2';
   var FF_API = 'https://ffscouter.com/api/v1/get-stats';
-  var PER_MIN = 40;            // Torn requests per minute this page may use (Torn allows 100 per key, shared with your other Torn tools)
+  var PER_MIN = 60;            // Torn requests per minute this page may use (Torn allows 100 per key; this page has its own dedicated key)
   var FACTION_EVERY = 60;      // seconds between refreshes of each followed faction
   var FF_EVERY = 600;          // seconds between FF Scouter refreshes
   var MYSTATS_EVERY = 3600;    // seconds between refreshes of your own battle stats
@@ -304,7 +314,8 @@
 
   // ---------------------------------------------------------------- state
   var S = {
-    key: load('torn_key', '') || load('kw_key', '') || '',
+    key: load('torn_targets_key', '') || '',
+    ffkey: load('torn_ff_key', '') || '',
     list: { players: [], factions: [] },   // saved list (synced)
     data: load('tg_data', {}) || {},          // last seen details per player id
     ff: load('tg_ff', {}) || {}, ffAt: 0, ffState: 'none',
@@ -417,7 +428,7 @@
       msg((e.code === 16 || e.code === 7) ? 'This key cannot read your Torn lists. Use a Limited Access key (Change key above).' : 'Could not load your Torn lists: ' + e.message, true);
     });
   });
-  $('changeKey').addEventListener('click', function () { $('keyCard').classList.remove('hidden'); $('keyInput').focus(); });
+  $('changeKey').addEventListener('click', function () { $('keyCard').classList.remove('hidden'); $('keyInput').placeholder = S.key ? 'Current key set (enter new to change)' : 'Torn API key for Targets'; $('ffKeyInput').placeholder = S.ffkey ? 'Current key set (enter new to change)' : 'Torn API key registered with FF Scouter'; $('keyInput').focus(); });
   function findPlayer(id) { id = Number(id); for (var i = 0; i < S.list.players.length; i++) if (S.list.players[i].id === id) return S.list.players[i]; return null; }
   function unfollow(fid) {
     S.list.factions = S.list.factions.filter(function (f) { return f.id !== fid; });
@@ -502,7 +513,7 @@
   function noteApiError(e) {
     if (e.code === 2) showErr('Torn says this API key is incorrect. Press Change key and enter it again.');
     else if (e.code === 5) {
-      showErr('Torn says too many requests (your key is also used by other Torn tools). Pausing for a minute, then carrying on.');
+      showErr('Torn says too many requests. Pausing for a minute, then carrying on.');
       budget = -60; clearTimeout(noteApiError.t); noteApiError.t = setTimeout(function () { showErr(''); }, 65000);
     }
   }
@@ -510,9 +521,10 @@
   // FF Scouter estimates, every 10 minutes, 200 players per request
   function loadFF() {
     var ids = S.list.players.map(function (p) { return p.id; });
-    if (!S.key || !ids.length) return;
+    var ffk = S.ffkey || S.key;
+    if (!ffk || !ids.length) return;
     var b = []; for (var i = 0; i < ids.length; i += 200) b.push(ids.slice(i, i + 200));
-    Promise.all(b.map(function (x) { return fetch(FF_API + '?key=' + encodeURIComponent(S.key) + '&targets=' + x.join(','), { cache: 'no-store' }).then(function (r) { return r.json(); }); }))
+    Promise.all(b.map(function (x) { return fetch(FF_API + '?key=' + encodeURIComponent(ffk) + '&targets=' + x.join(','), { cache: 'no-store' }).then(function (r) { return r.json(); }); }))
       .then(function (res) {
         var map = {};
         res.forEach(function (d) {
@@ -890,10 +902,15 @@
   $('clearBtn').addEventListener('click', openClear);
   $('refreshBtn').addEventListener('click', function () { S.facAt = {}; S.queue = S.list.players.map(function (p) { return p.id; }); loadFF(); msg('Refreshing everyone in turns...'); });
   $('saveKey').addEventListener('click', function () {
-    var k = $('keyInput').value.trim(); if (!k) return;
-    S.key = k; save('torn_key', k); save('kw_key', k); $('keyInput').value = ''; $('keyCard').classList.add('hidden'); showErr(''); loadFF(); render();
+    var k = $('keyInput').value.trim();
+    var fk = $('ffKeyInput').value.trim();
+    if (!k && !fk) return;
+    if (k) { S.key = k; save('torn_targets_key', k); $('keyInput').value = ''; }
+    if (fk) { S.ffkey = fk; save('torn_ff_key', fk); $('ffKeyInput').value = ''; }
+    $('keyCard').classList.add('hidden'); showErr(''); loadFF(); render();
   });
-  $('keyInput').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('saveKey').click(); });
+  $('keyInput').addEventListener('keydown', function (e) { if (e.key === 'Enter') { $('ffKeyInput').focus(); e.preventDefault(); } });
+  $('ffKeyInput').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('saveKey').click(); });
 
   // ---------------------------------------------------------------- start
   var dirty = true, holdSince = 0;

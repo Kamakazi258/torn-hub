@@ -172,7 +172,8 @@
   window.TornHub = { SECTIONS: SECTIONS, fetchView: fetchView, postView: postView, getCode: getCode, setCode: setCode, forgetCode: forgetCode,
                      getKey: getKey, setKey: setKey, askKey: askKey, syncKey: syncKey };
   // key boxes and "Change key" buttons are not needed any more: the key always comes from your Google
-  try { var hk = document.createElement("style"); hk.textContent = "#changeKey,#keyCard,#saveKey{display:none!important}"; document.head.appendChild(hk); } catch (e) {}
+  // Hide key UI on every page except Targets (Targets manages its own separate keys)
+  try { var hk = document.createElement("style"); hk.textContent = "body:not([data-section='targets']) #changeKey,body:not([data-section='targets']) #keyCard,body:not([data-section='targets']) #saveKey{display:none!important}"; document.head.appendChild(hk); } catch (e) {}
   syncKey();
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", build); else build();
 })();
