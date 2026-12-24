@@ -220,6 +220,16 @@
     return "#d96060";
   }
 
+  // safely convert API response to array (Torn returns {} for empty, [] or [...] for data)
+  function toArr(v) {
+    if (Array.isArray(v)) return v;
+    if (v && typeof v === "object") {
+      var keys = Object.keys(v);
+      return keys.length ? keys.map(function (k) { return v[k]; }) : [];
+    }
+    return [];
+  }
+
   // ---------------------------------------------------------------- state
   var S = { weapons: [], q: "", filter: "all", hideTemp: false, collapsed: {} };
 
@@ -287,7 +297,7 @@
     Promise.all([itemsPromise, userPromise]).then(function (results) {
       var weaponItems = results[0];
       var userData = results[1];
-      merge(weaponItems, userData.weaponexp || [], userData.inventory || []);
+      merge(weaponItems, toArr(userData.weaponexp), toArr(userData.inventory));
       showData();
     }).catch(function (e) {
       msg("Could not load weapon data", String(e && e.message || e) + ". Press Refresh to try again.");
@@ -298,13 +308,14 @@
   function merge(items, weaponexp, inventory) {
     // Build exp map by name (lowercase)
     var expMap = {};
-    (weaponexp || []).forEach(function (w) {
-      expMap[w.name.toLowerCase().trim()] = w.exp;
+    toArr(weaponexp).forEach(function (w) {
+      if (w && w.name) expMap[w.name.toLowerCase().trim()] = w.exp;
     });
 
     // Build inventory set by item ID
     var invSet = {};
-    (inventory || []).forEach(function (item) {
+    toArr(inventory).forEach(function (item) {
+      if (!item) return;
       var id = item.ID || item.id || item.itemID;
       if (id) invSet[id] = (item.quantity || 1);
     });
