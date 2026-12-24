@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Weapon Skills</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><circle cx='12' cy='12' r='12' fill='%230c0d17'/><path d='M15.7 3.2A9 9 0 1 0 21 14.3 7 7 0 0 1 15.7 3.2Z' fill='%23E9A57A'/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&display=swap">
+<script src="config.js"></script>
+<script src="nav.js"></script>
+<style>
+  :root{
+    --bg:#0e0f18; --surface:#161724; --surface2:#1d1e2e; --border:rgba(184,180,214,.12); --border2:rgba(184,180,214,.22);
+    --text:#e9e7f2; --muted:#9a96b0; --faint:#6b6880;
+    --accent:#e9a57a; --good:#87c9a6; --idle:#e2c78c; --bad:#d99a9a; --blue:#8ea3d8; --gold:#e9d5a2;
+    --display:"Space Grotesk","Segoe UI",system-ui,sans-serif;
+  }
+  *{box-sizing:border-box} html,body{margin:0;padding:0}
+  body{
+    background:
+      radial-gradient(1100px 600px at 78% -12%, rgba(233,165,122,.09), transparent 60%),
+      radial-gradient(900px 500px at 10% 110%, rgba(179,168,224,.08), transparent 60%),
+      var(--bg);
+    color:var(--text); font:14px/1.5 Inter,"Segoe UI",system-ui,sans-serif; min-height:100vh;
+  }
+  a{color:inherit}
+  .wrap{max-width:1180px;margin:0 auto;padding:22px 16px 60px}
+  header{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:18px}
+  .brand{display:flex;align-items:center;gap:12px}
+  .moon{width:32px;height:32px;flex:0 0 auto;filter:drop-shadow(0 0 12px rgba(233,165,122,.55))}
+  h1{font:700 22px var(--display);margin:0;letter-spacing:.2px}
+  .sub{color:var(--muted);font-size:12.5px}
+  .spacer{flex:1}
+  .ctrl{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .btn{background:var(--surface2);color:var(--text);border:1px solid var(--border2);border-radius:10px;padding:7px 14px;font:600 13px Inter,sans-serif;cursor:pointer;text-decoration:none;display:inline-block}
+  .btn:hover{border-color:var(--accent)}
+  .btn.primary{background:var(--accent);color:#1f130a;border-color:var(--accent)}
+  .note{color:var(--muted);font-size:12.5px;margin:4px 0}
+  .note b{color:var(--text);font-weight:600}
+  .hidden{display:none!important}
+  .card{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:16px;margin-bottom:16px}
+  .card h2{font:600 15px var(--display);margin:0 0 8px}
+  .scan{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  .scan .bar{flex:1 1 220px;height:6px;border-radius:6px;background:var(--surface2);overflow:hidden;min-width:120px}
+  .scan .bar i{display:block;height:100%;width:30%;background:linear-gradient(90deg,var(--accent),#f3c9a4);border-radius:6px;animation:slide 1.4s ease-in-out infinite}
+  @keyframes slide{0%{transform:translateX(-100%)}100%{transform:translateX(340%)}}
+  .scan.done .bar{display:none}
+
+  /* tiles */
+  .tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:18px}
+  .tile{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:10px 14px}
+  .tile .k{color:var(--muted);font:600 11px Inter,sans-serif;text-transform:uppercase;letter-spacing:.5px}
+  .tile .v{font:700 20px var(--display)}
+  .tile .v.good{color:var(--good)} .tile .v.gold{color:var(--gold)} .tile .v.accent{color:var(--accent)} .tile .v.blue{color:var(--blue)}
+
+  /* section headers */
+  .sech{display:flex;align-items:center;gap:10px;margin:22px 0 10px;cursor:pointer;user-select:none}
+  .sech .icon{font-size:18px;line-height:1}
+  .sech .label{font:600 14px var(--display);letter-spacing:.4px;text-transform:uppercase}
+  .sech .n{color:var(--muted);font:500 13px Inter,sans-serif;text-transform:none;letter-spacing:0}
+  .sech .toggle{color:var(--faint);font-size:12px;margin-left:auto;transition:.2s}
+  .sech:hover .toggle{color:var(--text)}
+  .sech .summary{color:var(--muted);font:500 12px Inter,sans-serif;text-transform:none;letter-spacing:0}
+
+  /* weapon grid */
+  .wgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:10px}
+  .wcard{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:12px 14px;display:flex;gap:12px;align-items:flex-start;transition:border-color .15s}
+  .wcard:hover{border-color:var(--border2)}
+  .wcard.mastered{border-color:rgba(233,213,162,.3);background:linear-gradient(135deg,var(--surface),rgba(233,213,162,.04))}
+  .wcard.not-owned{opacity:.5;border-style:dashed}
+  .wcard.not-owned .winfo .wname{color:var(--faint)}
+  .wcard.not-owned .wimg{opacity:.4;filter:grayscale(1)}
+
+  /* weapon image */
+  .wimg{width:48px;height:48px;flex:0 0 48px;background:var(--surface2);border-radius:8px;display:flex;align-items:center;justify-content:center;overflow:hidden;position:relative}
+  .wimg img{width:40px;height:40px;object-fit:contain;image-rendering:auto;filter:drop-shadow(0 1px 2px rgba(0,0,0,.4))}
+  .mastered .wimg{background:rgba(233,213,162,.08);border:1px solid rgba(233,213,162,.15)}
+  .wimg .owned-dot{position:absolute;top:3px;right:3px;width:8px;height:8px;border-radius:50%;background:var(--good);border:1.5px solid var(--surface);box-shadow:0 0 4px rgba(135,201,166,.5);z-index:1}
+
+  /* weapon info */
+  .winfo{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+  .winfo .top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .winfo .wname{font:600 13.5px Inter,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .winfo .wpct{font:700 14px var(--display);flex:0 0 auto}
+  .winfo .bar{height:6px;border-radius:6px;background:var(--surface2);overflow:hidden}
+  .winfo .bar i{display:block;height:100%;border-radius:6px;transition:width .4s ease}
+  .winfo .meta{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .winfo .hits{color:var(--muted);font-size:11.5px}
+  .winfo .badge{font-size:11px;font-weight:600;padding:1px 7px;border-radius:6px;letter-spacing:.3px}
+  .winfo .badge.max{background:rgba(233,213,162,.15);color:var(--gold)}
+  .winfo .badge.owned{background:rgba(135,201,166,.12);color:var(--good)}
+  .winfo .badge.not-owned-tag{background:rgba(107,104,128,.1);color:var(--faint);font-weight:500}
+  .winfo .badge.temp{background:rgba(107,104,128,.15);color:var(--faint)}
+
+  /* filter bar */
+  .fbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:16px}
+  .fbar input[type=search]{background:var(--bg);color:var(--text);border:1px solid var(--border2);border-radius:10px;padding:7px 12px;font:14px Inter,sans-serif;flex:1 1 200px;min-width:0}
+  .fbar label{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:13px;cursor:pointer}
+  .fbar select{background:var(--bg);color:var(--text);border:1px solid var(--border2);border-radius:10px;padding:7px 10px;font:13px Inter,sans-serif}
+
+  /* legend */
+  .legend{display:flex;align-items:center;gap:16px;margin-bottom:14px;flex-wrap:wrap}
+  .legend-item{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)}
+  .legend-swatch{width:14px;height:14px;border-radius:4px}
+
+  @media(max-width:700px){
+    .tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .wgrid{grid-template-columns:1fr}
+  }
+</style>
+</head>
+<body data-section="weapons">
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <svg class="moon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M15.5 2.5A9.5 9.5 0 1 0 21.5 15 7.5 7.5 0 0 1 15.5 2.5Z" fill="#E9A57A"/></svg>
+      <div><h1>Weapon Skills</h1><div class="sub">Experience across all weapon types</div></div>
+    </div>
+    <div class="spacer"></div>
+    <div class="ctrl">
+      <span class="note" id="status"></span>
+      <button class="btn" id="refreshBtn">Refresh</button>
+    </div>
+  </header>
+
+  <div class="card hidden" id="keyCard">
+    <h2>Set your Torn API key</h2>
+    <div class="note">Weapon data comes straight from Torn with your key. It is saved only in this browser, the same key every TornHub page uses.</div>
+    <button class="btn primary" id="keyBtn" style="margin-top:8px">Set key</button>
+  </div>
+
+  <div class="card" id="loadCard">
+    <div class="scan" id="scan"><div><b id="scanTitle">Loading weapon data...</b><div class="note" id="scanNote">Fetching your weapon experience, inventory and the full item list from Torn.</div></div><div class="bar"><i></i></div></div>
+  </div>
+
+  <div class="tiles hidden" id="tiles">
+    <div class="tile"><div class="k">Total weapons</div><div class="v" id="tTotal">0</div></div>
+    <div class="tile"><div class="k">Mastered (100%)</div><div class="v gold" id="tMaster">0</div></div>
+    <div class="tile"><div class="k">In inventory</div><div class="v blue" id="tOwned">0</div></div>
+    <div class="tile"><div class="k">Average exp</div><div class="v good" id="tAvg">0%</div></div>
+  </div>
+
+  <div class="fbar hidden" id="fbar">
+    <input type="search" id="q" placeholder="Search weapon name...">
+    <select id="filter">
+      <option value="all">All weapons</option>
+      <option value="owned">Owned only</option>
+      <option value="progress">In progress only</option>
+      <option value="mastered">Mastered only</option>
+      <option value="notstarted">Not started</option>
+    </select>
+    <label><input type="checkbox" id="hideTemp"> Hide temporary</label>
+  </div>
+
+  <div class="legend hidden" id="legend">
+    <div class="legend-item">
+      <div class="legend-swatch" style="background:var(--surface);border:1px solid rgba(233,213,162,.3)"></div>
+      <span>Mastered</span>
+    </div>
+    <div class="legend-item">
+      <div class="legend-swatch" style="background:var(--surface);border:1px solid var(--border2);position:relative">
+        <div style="position:absolute;top:1px;right:1px;width:5px;height:5px;border-radius:50%;background:var(--good)"></div>
+      </div>
+      <span>In inventory</span>
+    </div>
+    <div class="legend-item">
+      <div class="legend-swatch" style="background:var(--surface);border:1px solid var(--border)"></div>
+      <span>Not owned, has exp</span>
+    </div>
+    <div class="legend-item">
+      <div class="legend-swatch" style="background:var(--surface);border:1px dashed var(--border);opacity:.5"></div>
+      <span>Not owned, no exp</span>
+    </div>
+  </div>
+
+  <div id="panel"></div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  var $ = function (s) { return document.querySelector(s); };
+
+  // ---------------------------------------------------------------- config
+  var WEAPON_CATS = [
+    { type: "Primary",   icon: "\uD83D\uDD2B", label: "Primary",   order: 0 },
+    { type: "Secondary", icon: "\uD83D\uDD2B", label: "Secondary", order: 1 },
+    { type: "Melee",     icon: "\uD83D\uDDE1\uFE0F", label: "Melee",     order: 2 },
+    { type: "Temporary", icon: "\uD83D\uDCA3", label: "Temporary", order: 3 }
+  ];
+  var CAT_MAP = {}; WEAPON_CATS.forEach(function (c) { CAT_MAP[c.type] = c; });
+
+  // ---------------------------------------------------------------- helpers
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+  function num(v) { return Math.round(v || 0).toLocaleString(); }
+
+  function hitsLeft(exp) {
+    if (exp >= 100) return 0;
+    if (exp < 25) return (25 - exp) * 8 + 1800;
+    if (exp < 50) return (50 - exp) * 12 + 1500;
+    if (exp < 75) return (75 - exp) * 20 + 1000;
+    return (100 - exp) * 40;
+  }
+
+  function expColor(exp) {
+    if (exp >= 100) return "var(--gold)";
+    if (exp >= 75) return "#87c9a6";
+    if (exp >= 50) return "#a8c99e";
+    if (exp >= 25) return "#c8c48a";
+    if (exp > 0) return "#d4a87a";
+    return "var(--faint)";
+  }
+
+  function barGrad(exp) {
+    if (exp >= 100) return "linear-gradient(90deg,#87c9a6,#e9d5a2)";
+    if (exp >= 75) return "linear-gradient(90deg,#8ec78e,#87c9a6)";
+    if (exp >= 50) return "linear-gradient(90deg,#c0bb70,#c8c48a)";
+    if (exp >= 25) return "linear-gradient(90deg,#d4a060,#d4a87a)";
+    return "#d96060";
+  }
+
+  // ---------------------------------------------------------------- state
+  var S = { weapons: [], q: "", filter: "all", hideTemp: false, collapsed: {} };
+
+  function key() { return window.TornHub && TornHub.getKey ? TornHub.getKey() : ""; }
+
+  // ---------------------------------------------------------------- localStorage cache for torn items
+  function getCachedItems() {
+    try {
+      var ts = parseInt(localStorage.getItem("wp_items_ts") || "0", 10);
+      if (Date.now() - ts > 86400000) return null;
+      var d = localStorage.getItem("wp_items");
+      return d ? JSON.parse(d) : null;
+    } catch (e) { return null; }
+  }
+  function setCachedItems(items) {
+    try {
+      localStorage.setItem("wp_items", JSON.stringify(items));
+      localStorage.setItem("wp_items_ts", String(Date.now()));
+    } catch (e) {}
+  }
+
+  // ---------------------------------------------------------------- API
+  function tornApi(section, selections) {
+    var k = key();
+    if (!k) return Promise.reject(new Error("No API key set"));
+    return fetch("https://api.torn.com/" + section + "/?selections=" + selections + "&key=" + encodeURIComponent(k))
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (d && d.error) {
+          if (d.error.code === 2 || d.error.code === 16) $("#keyCard").classList.remove("hidden");
+          throw new Error("Torn API error " + d.error.code + ": " + (d.error.error || "Unknown"));
+        }
+        return d;
+      });
+  }
+
+  // ---------------------------------------------------------------- data loading
+  function loadAll() {
+    if (!key()) {
+      $("#keyCard").classList.remove("hidden");
+      msg("No API key", "Set your Torn API key to load weapon data.");
+      return;
+    }
+    msg("Loading weapon data...", "Fetching your weapon experience, inventory and the full item list from Torn.");
+    $("#scan").classList.remove("done");
+    $("#loadCard").classList.remove("hidden");
+
+    var cachedItems = getCachedItems();
+    var itemsPromise = cachedItems
+      ? Promise.resolve(cachedItems)
+      : tornApi("torn", "items").then(function (d) {
+          var weapons = {};
+          var items = d && d.items;
+          if (!items) return weapons;
+          Object.keys(items).forEach(function (id) {
+            var it = items[id];
+            if (CAT_MAP[it.type]) weapons[id] = { name: it.name, type: it.type };
+          });
+          setCachedItems(weapons);
+          return weapons;
+        });
+
+    var userPromise = tornApi("user", "weaponexp,inventory");
+
+    Promise.all([itemsPromise, userPromise]).then(function (results) {
+      var weaponItems = results[0];
+      var userData = results[1];
+      merge(weaponItems, userData.weaponexp || [], userData.inventory || []);
+      showData();
+    }).catch(function (e) {
+      msg("Could not load weapon data", String(e && e.message || e) + ". Press Refresh to try again.");
+    });
+  }
+
+  // ---------------------------------------------------------------- merge data
+  function merge(items, weaponexp, inventory) {
+    // Build exp map by name (lowercase)
+    var expMap = {};
+    (weaponexp || []).forEach(function (w) {
+      expMap[w.name.toLowerCase().trim()] = w.exp;
+    });
+
+    // Build inventory set by item ID
+    var invSet = {};
+    (inventory || []).forEach(function (item) {
+      var id = item.ID || item.id || item.itemID;
+      if (id) invSet[id] = (item.quantity || 1);
+    });
+
+    // Build weapon list from items
+    var weapons = [];
+    Object.keys(items).forEach(function (id) {
+      var item = items[id];
+      var numId = Number(id);
+      var exp = expMap[item.name.toLowerCase().trim()];
+      if (exp === undefined || exp === null) exp = 0;
+      weapons.push({
+        id: numId,
+        name: item.name,
+        type: item.type,
+        exp: exp,
+        owned: !!invSet[numId],
+        hits: hitsLeft(exp)
+      });
+    });
+
+    // Sort: mastered first, then by exp desc, then owned before not-owned
+    weapons.sort(function (a, b) {
+      if (a.type !== b.type) {
+        var oa = CAT_MAP[a.type] ? CAT_MAP[a.type].order : 99;
+        var ob = CAT_MAP[b.type] ? CAT_MAP[b.type].order : 99;
+        return oa - ob;
+      }
+      if (b.exp !== a.exp) return b.exp - a.exp;
+      if (a.owned !== b.owned) return a.owned ? -1 : 1;
+      return a.name.localeCompare(b.name);
+    });
+
+    S.weapons = weapons;
+  }
+
+  // ---------------------------------------------------------------- UI helpers
+  function msg(t, n) { $("#scanTitle").textContent = t; $("#scanNote").textContent = n; }
+  function showData() {
+    $("#scan").classList.add("done");
+    var total = S.weapons.length;
+    msg("Weapon data loaded", total + " weapons found across all categories.");
+    if (total === 0) {
+      msg("No weapons found", "The item list returned no weapon-type items. Try pressing Refresh.");
+      return;
+    }
+    $("#tiles").classList.remove("hidden");
+    $("#fbar").classList.remove("hidden");
+    $("#legend").classList.remove("hidden");
+    render();
+  }
+
+  // ---------------------------------------------------------------- rendering
+  function filtered() {
+    var q = S.q.trim().toLowerCase();
+    return S.weapons.filter(function (w) {
+      if (S.hideTemp && w.type === "Temporary") return false;
+      if (q && w.name.toLowerCase().indexOf(q) < 0) return false;
+      switch (S.filter) {
+        case "owned": return w.owned;
+        case "progress": return w.exp > 0 && w.exp < 100;
+        case "mastered": return w.exp >= 100;
+        case "notstarted": return w.exp === 0;
+      }
+      return true;
+    });
+  }
+
+  function card(w) {
+    var isMastered = w.exp >= 100;
+    var isNotOwnedNoExp = !w.owned && w.exp === 0;
+    var cls = "wcard";
+    if (isMastered) cls += " mastered";
+    else if (isNotOwnedNoExp) cls += " not-owned";
+
+    var dot = w.owned ? '<div class="owned-dot"></div>' : '';
+    var img = '<img src="https://www.torn.com/images/items/' + w.id + '/large.png" alt="' + esc(w.name) + '" loading="lazy">';
+
+    var pct = w.exp + "%";
+    var hitsText = isMastered ? "Mastered" : "~" + num(w.hits) + " hits left";
+
+    var badges = "";
+    if (isMastered) badges += '<span class="badge max">MAX</span>';
+    else if (w.owned) badges += '<span class="badge owned">OWNED</span>';
+    else if (w.exp === 0) badges += '<span class="badge not-owned-tag">NOT OWNED</span>';
+
+    return '<div class="' + cls + '">' +
+      '<div class="wimg">' + dot + img + '</div>' +
+      '<div class="winfo">' +
+        '<div class="top"><span class="wname">' + esc(w.name) + '</span><span class="wpct" style="color:' + expColor(w.exp) + '">' + pct + '</span></div>' +
+        '<div class="bar"><i style="width:' + w.exp + '%;background:' + barGrad(w.exp) + '"></i></div>' +
+        '<div class="meta"><span class="hits">' + hitsText + '</span>' + badges + '</div>' +
+      '</div></div>';
+  }
+
+  function render() {
+    var list = filtered();
+
+    // Group by type
+    var groups = {};
+    WEAPON_CATS.forEach(function (c) { groups[c.type] = []; });
+    list.forEach(function (w) {
+      if (groups[w.type]) groups[w.type].push(w);
+    });
+
+    // Summary tiles (from full weapon list, not filtered)
+    var all = S.weapons;
+    var totalCount = all.length;
+    var masteredCount = all.filter(function (w) { return w.exp >= 100; }).length;
+    var ownedCount = all.filter(function (w) { return w.owned; }).length;
+    var avgExp = totalCount > 0 ? Math.round(all.reduce(function (s, w) { return s + w.exp; }, 0) / totalCount) : 0;
+    $("#tTotal").textContent = totalCount;
+    $("#tMaster").textContent = masteredCount;
+    $("#tOwned").textContent = ownedCount;
+    $("#tAvg").textContent = avgExp + "%";
+
+    // Render sections
+    var html = "";
+    WEAPON_CATS.forEach(function (cat) {
+      if (S.hideTemp && cat.type === "Temporary") return;
+      var ws = groups[cat.type];
+      if (!ws) return;
+
+      // Section stats from unfiltered data for this category
+      var catAll = S.weapons.filter(function (w) { return w.type === cat.type; });
+      var catMastered = catAll.filter(function (w) { return w.exp >= 100; }).length;
+      var catOwned = catAll.filter(function (w) { return w.owned; }).length;
+      var catAvg = catAll.length > 0 ? Math.round(catAll.reduce(function (s, w) { return s + w.exp; }, 0) / catAll.length) : 0;
+
+      var collapsed = S.collapsed[cat.type];
+      html += '<div class="sech" data-cat="' + cat.type + '">' +
+        '<span class="icon">' + cat.icon + '</span>' +
+        '<span class="label">' + cat.label + '</span>' +
+        '<span class="n">(' + catAll.length + ' weapons)</span>' +
+        '<span class="summary">' + catMastered + ' mastered, ' + catOwned + ' owned, avg ' + catAvg + '%</span>' +
+        '<span class="toggle">' + (collapsed ? '&#9654;' : '&#9660;') + '</span>' +
+      '</div>';
+      if (!collapsed) {
+        if (ws.length === 0) {
+          html += '<div class="note" style="margin-bottom:12px">No weapons match the current filter.</div>';
+        } else {
+          html += '<div class="wgrid">' + ws.map(card).join("") + '</div>';
+        }
+      }
+    });
+
+    $("#panel").innerHTML = html;
+
+    // Attach section toggle handlers
+    var sechs = document.querySelectorAll(".sech[data-cat]");
+    for (var i = 0; i < sechs.length; i++) {
+      sechs[i].addEventListener("click", toggleSection);
+    }
+  }
+
+  function toggleSection(e) {
+    var cat = this.getAttribute("data-cat");
+    S.collapsed[cat] = !S.collapsed[cat];
+    render();
+  }
+
+  // ---------------------------------------------------------------- controls
+  $("#q").addEventListener("input", function () { S.q = this.value; render(); });
+  $("#filter").addEventListener("change", function () { S.filter = this.value; render(); });
+  $("#hideTemp").addEventListener("change", function () { S.hideTemp = this.checked; render(); });
+  $("#refreshBtn").addEventListener("click", function () {
+    // Clear items cache to force re-fetch
+    try { localStorage.removeItem("wp_items"); localStorage.removeItem("wp_items_ts"); } catch (e) {}
+    loadAll();
+  });
+  $("#keyBtn").addEventListener("click", function () { if (window.TornHub && TornHub.askKey) TornHub.askKey(); });
+
+  // ---------------------------------------------------------------- init
+  if (!key()) $("#keyCard").classList.remove("hidden");
+  loadAll();
+
+  // Update status text
+  setInterval(function () {
+    var t = S.weapons.length;
+    if (t) {
+      var m = S.weapons.filter(function (w) { return w.exp >= 100; }).length;
+      $("#status").textContent = t + " weapons, " + m + " mastered";
+    }
+  }, 5000);
+})();
+</script>
+</body>
+</html>

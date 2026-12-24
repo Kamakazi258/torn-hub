@@ -36,7 +36,10 @@
       chips: ["Next move", "Fixed profit", "Market deals", "What you carry"] },
     { id: "profit", href: "profit.html", name: "Profit Check", icon: "💹",
       blurb: "Paste your Russian Roulette and share logs to see what you really made, with charts.",
-      chips: ["Russian Roulette", "Stock moves", "Charts"] }
+      chips: ["Russian Roulette", "Stock moves", "Charts"] },
+    { id: "weapons", href: "weapons.html", name: "Weapon Skills", icon: "🗡️",
+      blurb: "Weapon experience across all types: primary, secondary, melee and temporary, with mastery progress.",
+      chips: ["Experience", "Mastery", "Inventory", "Progress"] }
   ];
 
   var CSS = [
